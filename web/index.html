@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PEPAR-Net: Real-Time Physics Inversion Engine for KLA Wafer Inspection</title>
+  <meta name="description" content="Physics-Informed Electron Path Alignment and Restoration Network. Sub-3ms software-based physics inversion for next-generation semiconductor wafer inspection.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&family=Orbitron:wght@500;700;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <!-- Three.js for 3D Wafer Tomography -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body class="dark-theme">
+  <!-- Top Navigation / Status Header -->
+  <header class="app-header" id="appHeader">
+    <div class="header-brand">
+      <div class="brand-logo-glow">
+        <svg viewBox="0 0 32 32" class="beam-icon" width="26" height="26">
+          <circle cx="16" cy="16" r="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 2"/>
+          <circle cx="16" cy="16" r="6" fill="#00f0ff" fill-opacity="0.3" stroke="#00f0ff" stroke-width="2"/>
+          <line x1="16" y1="2" x2="16" y2="30" stroke="#00f0ff" stroke-width="1.5" stroke-linecap="round"/>
+          <line x1="2" y1="16" x2="30" y2="16" stroke="#00f0ff" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div class="brand-titles">
+        <div class="brand-name">PEPAR-Net <span class="brand-tag">v1.0.0</span></div>
+        <div class="brand-sub">Physics-Informed Electron Path Alignment & Restoration Engine</div>
+      </div>
+    </div>
+
+    <!-- Live Telemetry Quick Bar -->
+    <div class="header-telemetry">
+      <div class="telemetry-chip active">
+        <span class="chip-dot glow-green"></span>
+        <span class="chip-label">THROUGHPUT:</span>
+        <span class="chip-val highlight-cyan" id="hdrThroughput">126.8 WPM</span>
+      </div>
+      <div class="telemetry-chip">
+        <span class="chip-dot glow-green"></span>
+        <span class="chip-label">EDGE LATENCY:</span>
+        <span class="chip-val highlight-green" id="hdrLatency">2.38 ms</span>
+      </div>
+      <div class="telemetry-chip">
+        <span class="chip-dot glow-green"></span>
+        <span class="chip-label">INVARIANCE (0% HALLUC.):</span>
+        <span class="chip-val highlight-purple" id="hdrInvariance">99.4%</span>
+      </div>
+      <div class="telemetry-chip status-chip">
+        <span class="status-badge live-blink">LIVE FAB ENGINE</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Multi-Panel Workspace -->
+  <main class="main-workspace">
+    
+    <!-- LEFT SIDEBAR: Material & Physics Inversion Controls -->
+    <aside class="sidebar-controls glass-panel" id="sidebarControls">
+      <div class="panel-header">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+        <h3>FAB RECIPE & PHYSICS</h3>
+      </div>
+
+      <!-- Material Selection -->
+      <div class="control-group">
+        <label for="materialSelect" class="control-label">Wafer Material Layer (ε<sub>r</sub>)</label>
+        <div class="custom-select-wrap">
+          <select id="materialSelect" class="styled-select">
+            <option value="sio2" selected>Silicon Dioxide (SiO₂, ε=3.9)</option>
+            <option value="silicon">Silicon Substrate (Si, ε=11.7)</option>
+            <option value="gan">Gallium Nitride (GaN, ε=8.9)</option>
+            <option value="hfo2">High-k Dielectric (HfO₂, ε=25.0)</option>
+            <option value="copper">Cu Dual-Damascene (Cu, ε=1.0)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Nanoscale Geometry Preset -->
+      <div class="control-group">
+        <label for="patternSelect" class="control-label">Nanoscale Structure Geometry</label>
+        <div class="custom-select-wrap">
+          <select id="patternSelect" class="styled-select">
+            <option value="gaafet" selected>2nm GAAFET Nanosheets (24nm Pitch)</option>
+            <option value="finfet">3D FinFET Fin Matrix + Gate Cut</option>
+            <option value="contact_vias">High-Density Contact Vias Array</option>
+            <option value="euv_lines">EUV Sub-20nm Line-Space Array</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Defect Injection Selector -->
+      <div class="control-group">
+        <label for="defectSelect" class="control-label">Physical Micro-Defect Injector</label>
+        <div class="custom-select-wrap">
+          <select id="defectSelect" class="styled-select">
+            <option value="line_fracture" selected>2.0nm Line Fracture (Break)</option>
+            <option value="line_bridging">1.5nm Sub-nm Line Bridging (Short)</option>
+            <option value="cd_thinning">CD Necking / Thinning (1.2nm)</option>
+            <option value="trench_void">3D Trench Bottom Void (3.0nm)</option>
+            <option value="particle">Nanoparticle Residue (2.0nm)</option>
+            <option value="none">Zero Defect (Pristine Reference)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="separator-line"></div>
+
+      <!-- Physical Scan & Beam Parameters -->
+      <div class="slider-control">
+        <div class="slider-header">
+          <span>Beam Dwell Speed (WPM)</span>
+          <span class="slider-value" id="valWpm">125 WPM</span>
+        </div>
+        <input type="range" id="sliderWpm" min="60" max="220" step="5" value="125" class="styled-range">
+      </div>
+
+      <div class="slider-control">
+        <div class="slider-header">
+          <span>Primary Beam Energy (keV)</span>
+          <span class="slider-value" id="valEnergy">1.2 keV</span>
+        </div>
+        <input type="range" id="sliderEnergy" min="0.5" max="3.5" step="0.1" value="1.2" class="styled-range">
+      </div>
+
+      <div class="slider-control">
+        <div class="slider-header">
+          <span>Poisson Shot Noise (Starvation)</span>
+          <span class="slider-value" id="valNoise">70%</span>
+        </div>
+        <input type="range" id="sliderNoise" min="10" max="95" step="5" value="70" class="styled-range">
+      </div>
+
+      <div class="slider-control">
+        <div class="slider-header">
+          <span>Electrostatic Charging Deflection</span>
+          <span class="slider-value" id="valCharging">65%</span>
+        </div>
+        <input type="range" id="sliderCharging" min="0" max="100" step="5" value="65" class="styled-range">
+      </div>
+
+      <div class="separator-line"></div>
+
+      <!-- Action Buttons -->
+      <div class="sidebar-actions">
+        <button id="btnTriggerScan" class="btn-primary glow-button">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/></svg>
+          TRIGGER BEAM SCAN
+        </button>
+        <button id="btnAutoSweep" class="btn-secondary">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
+          CONTINUOUS SCAN (100+ WPM)
+        </button>
+      </div>
+    </aside>
+
+    <!-- CENTER AREA: High-Res Interactive Split View & Visualizer -->
+    <section class="center-stage">
+      
+      <!-- Stage View Mode Selector Tabs -->
+      <div class="stage-nav-bar glass-panel">
+        <div class="tab-buttons">
+          <button class="stage-tab active" data-view="split">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="12" y1="3" x2="12" y2="21"/></svg>
+            Interactive Split Restorer
+          </button>
+          <button class="stage-tab" data-view="trust">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            Physics Trust & Uncertainty Map
+          </button>
+          <button class="stage-tab" data-view="3d-tomography">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+            3D Wafer Trench Tomography
+          </button>
+          <button class="stage-tab" data-view="maxwell-flow">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            Maxwell Deflection Vector Field
+          </button>
+          <button class="stage-tab" data-view="fft-spectrum">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+            2D FFT Power Spectrum
+          </button>
+        </div>
+
+        <div class="view-toggles">
+          <label class="switch-toggle" title="Toggle Defect Bounding Box Overlays">
+            <input type="checkbox" id="toggleBBoxes" checked>
+            <span class="slider-round"></span>
+            <span class="toggle-text">DEFECT BBOX</span>
+          </label>
+          <label class="switch-toggle" title="Toggle CD Nanometer Dimension HUD">
+            <input type="checkbox" id="toggleCdHud" checked>
+            <span class="slider-round"></span>
+            <span class="toggle-text">CD METROLOGY</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- Main Canvas Container with Interactive Split Slider -->
+      <div class="viewport-card glass-panel" id="viewportCard">
+        
+        <!-- Viewport HUD Overlay -->
+        <div class="viewport-hud-top">
+          <div class="hud-tag hud-left">
+            <span class="hud-label">SCAN INPUT:</span>
+            <span class="hud-val text-red">STARVED RAW SEM</span>
+            <span class="hud-meta">(Poisson-Gaussian Noise + Charge Warping)</span>
+          </div>
+          <div class="hud-center-chip" id="hudDefectAlert">
+            <span class="hud-alert-icon">⚠️</span>
+            <span class="hud-alert-text">DEFECT DETECTED: 2.0nm Line Fracture</span>
+          </div>
+          <div class="hud-tag hud-right">
+            <span class="hud-label">OUTPUT:</span>
+            <span class="hud-val text-cyan">PEPAR-NET RESTORED</span>
+            <span class="hud-meta">(Virtual Beam Alignment, 100% Crisp)</span>
+          </div>
+        </div>
+
+        <!-- 2D Canvas Display Area (Split Slider) -->
+        <div class="canvas-wrapper" id="canvasWrapper">
+          <!-- Background: Restored Image Canvas -->
+          <canvas id="canvasRestored" class="sem-canvas base-canvas" width="512" height="512"></canvas>
+          
+          <!-- Foreground: Starved SEM Image (Clipped by slider) -->
+          <div class="clipped-view" id="clippedView">
+            <canvas id="canvasDegraded" class="sem-canvas degraded-canvas" width="512" height="512"></canvas>
+          </div>
+
+          <!-- Bounding Box & HUD SVG Overlay -->
+          <svg id="svgOverlay" class="hud-svg-overlay" width="512" height="512" viewBox="0 0 512 512">
+            <!-- Dynamic Defect Bounding Boxes and CD rulers drawn here -->
+          </svg>
+
+          <!-- Interactive Split Slider Divider Line & Handle -->
+          <div class="split-slider-line" id="splitSliderLine">
+            <div class="split-handle">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+                <path d="M8.5 7l-5 5 5 5V7zm7 10l5-5-5-5v10z"/>
+              </svg>
+            </div>
+          </div>
+
+          <!-- 3D Three.js Tomography View Container (Hidden when in 2D split mode) -->
+          <div id="threeContainer" class="three-container hidden"></div>
+        </div>
+
+        <!-- Viewport Bottom Status Bar -->
+        <div class="viewport-hud-bottom">
+          <div class="hud-stat">
+            <span class="stat-k">Field-of-View:</span> <span class="stat-v">256 nm × 256 nm</span>
+          </div>
+          <div class="hud-stat">
+            <span class="stat-k">Pixel Size:</span> <span class="stat-v">0.5 nm / px</span>
+          </div>
+          <div class="hud-stat">
+            <span class="stat-k">Inelastic Shadow Correction:</span> <span class="stat-v text-green">100% INVERTED</span>
+          </div>
+          <div class="hud-stat">
+            <span class="stat-k">Virtual Alignment Error:</span> <span class="stat-v text-cyan">&lt; 0.08 nm</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Real-Time Metrology & Loss Metrics Panel -->
+      <div class="metrics-grid">
+        <div class="metric-card glass-panel">
+          <div class="metric-title">Critical Dimension (CD)</div>
+          <div class="metric-main highlight-cyan" id="metricCd">10.04 nm</div>
+          <div class="metric-sub">Nominal: 10.00 nm (Δ: +0.04nm)</div>
+          <div class="metric-bar-wrap"><div class="metric-bar cyan-bar" style="width: 95%;"></div></div>
+        </div>
+
+        <div class="metric-card glass-panel">
+          <div class="metric-title">Line Edge Roughness (LER 3σ)</div>
+          <div class="metric-main highlight-green" id="metricLer">1.22 nm</div>
+          <div class="metric-sub">Zero Synthetic Smoothing Preserved</div>
+          <div class="metric-bar-wrap"><div class="metric-bar green-bar" style="width: 98%;"></div></div>
+        </div>
+
+        <div class="metric-card glass-panel">
+          <div class="metric-title">Physics Trust (Green Zone)</div>
+          <div class="metric-main highlight-purple" id="metricTrust">94.8%</div>
+          <div class="metric-sub">Red Anomaly Defect Zone: 5.2%</div>
+          <div class="metric-bar-wrap"><div class="metric-bar purple-bar" style="width: 94%;"></div></div>
+        </div>
+
+        <div class="metric-card glass-panel">
+          <div class="metric-title">Structural Similarity (SSIM)</div>
+          <div class="metric-main highlight-yellow" id="metricSsim">0.988</div>
+          <div class="metric-sub">PSNR: 36.4 dB (High-Fidelity)</div>
+          <div class="metric-bar-wrap"><div class="metric-bar yellow-bar" style="width: 98%;"></div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT SIDEBAR: 300mm Wafer Map & Defect Classification Log -->
+    <aside class="sidebar-wafer glass-panel" id="sidebarWafer">
+      <div class="panel-header">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
+        <h3>300mm WAFER METROLOGY</h3>
+      </div>
+
+      <!-- 300mm Circular Wafer Map with Scanning Sweep -->
+      <div class="wafer-map-container">
+        <div class="wafer-disc" id="waferDisc">
+          <div class="wafer-notch"></div>
+          <div class="die-grid" id="dieGrid">
+            <!-- 10x10 die array dynamically generated -->
+          </div>
+          <div class="wafer-beam-sweep" id="waferBeamSweep"></div>
+        </div>
+        <div class="wafer-legend">
+          <span class="leg-item"><span class="leg-dot leg-green"></span> Pass Die</span>
+          <span class="leg-item"><span class="leg-dot leg-yellow"></span> Review Die</span>
+          <span class="leg-item"><span class="leg-dot leg-red"></span> Defect Die</span>
+          <span class="leg-item"><span class="leg-dot leg-active"></span> Current Scan</span>
+        </div>
+      </div>
+
+      <div class="wafer-die-stats">
+        <div class="die-stat-row">
+          <span>Active Die Coordinates:</span>
+          <strong class="text-cyan" id="txtDieCoord">Die (X: 14, Y: 08)</strong>
+        </div>
+        <div class="die-stat-row">
+          <span>Wafer Yield Estimate:</span>
+          <strong class="text-green" id="txtWaferYield">98.4% (Pass)</strong>
+        </div>
+        <div class="die-stat-row">
+          <span>Defect Density (D<sub>0</sub>):</span>
+          <strong class="text-yellow" id="txtDefectDensity">0.038 / cm²</strong>
+        </div>
+      </div>
+
+      <div class="separator-line"></div>
+
+      <!-- Real-Time Micro-Defect Feed -->
+      <div class="defect-log-header">
+        <h4>REAL-TIME DEFECT HUD</h4>
+        <span class="badge-count" id="defectCountBadge">1 ACTIVE</span>
+      </div>
+
+      <div class="defect-feed-list" id="defectFeedList">
+        <!-- Defect cards dynamically populated -->
+        <div class="defect-card defect-critical">
+          <div class="def-top">
+            <span class="def-tag-critical">CRITICAL DEFECT</span>
+            <span class="def-time">0.1s ago</span>
+          </div>
+          <div class="def-type">2.0nm Gate Line Fracture</div>
+          <div class="def-meta">
+            <span>CD: <strong>2.0 nm</strong></span>
+            <span>Conf: <strong>99.4%</strong></span>
+            <span>Die: <strong>(14, 08)</strong></span>
+          </div>
+          <div class="def-action">Action: Flagged for Closed-Loop APC Halt</div>
+        </div>
+      </div>
+
+      <!-- Master Multi-Physics Loss Breakdown -->
+      <div class="loss-breakdown-section">
+        <h4>MASTER LOSS EQUATION DECOMPOSITION</h4>
+        <div class="loss-equation-text">
+          L<sub>Total</sub> = λ₁L<sub>Charb</sub> + λ₂L<sub>Sobel</sub> + λ₃L<sub>SSIM</sub> + λ₄L<sub>FFT</sub> + λ₅L<sub>LER</sub> + λ₆L<sub>Scatter</sub> + λ₇L<sub>Energy</sub>
+        </div>
+        <div class="loss-meters">
+          <div class="loss-item"><span>L_Charbonnier (0.014):</span> <div class="mini-bar"><div style="width: 25%;"></div></div></div>
+          <div class="loss-item"><span>L_Sobel Nano-Edge (0.022):</span> <div class="mini-bar"><div style="width: 35%;"></div></div></div>
+          <div class="loss-item"><span>L_SSIM Geometry (0.012):</span> <div class="mini-bar"><div style="width: 20%;"></div></div></div>
+          <div class="loss-item"><span>L_FFT Trench Freq (0.018):</span> <div class="mini-bar"><div style="width: 30%;"></div></div></div>
+          <div class="loss-item"><span>L_LER Roughness (0.008):</span> <div class="mini-bar"><div style="width: 15%;"></div></div></div>
+          <div class="loss-item"><span>L_Scatter Physics (0.009):</span> <div class="mini-bar"><div style="width: 18%;"></div></div></div>
+          <div class="loss-item"><span>L_Energy Inversion (0.011):</span> <div class="mini-bar"><div style="width: 22%;"></div></div></div>
+        </div>
+      </div>
+
+    </aside>
+  </main>
+
+  <!-- JavaScript Application Modules -->
+  <script src="js/sem_simulator.js"></script>
+  <script src="js/three_tomography.js"></script>
+  <script src="js/telemetry.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

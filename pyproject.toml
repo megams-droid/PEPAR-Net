@@ -1,0 +1,50 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pepar-net"
+version = "1.0.0"
+description = "PEPAR-Net: Physics-Informed Electron Path Alignment and Restoration Network for KLA Wafer Inspection"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+authors = [
+    {name = "PEPAR-Net Research Team"}
+]
+keywords = [
+    "semiconductor",
+    "wafer-inspection",
+    "scanning-electron-microscopy",
+    "physics-informed-neural-networks",
+    "inverse-scattering",
+    "kla-metrology"
+]
+dependencies = [
+    "numpy>=1.22.0",
+    "torch>=2.0.0",
+    "scipy>=1.9.0",
+    "pillow>=9.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0.0",
+]
+
+[project.scripts]
+pepar-net = "pepar_net.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["pepar_net*"]
+
+[tool.pytest.ini_options]
+minversion = "7.0"
+addopts = "-ra -q"
+testpaths = [
+    "tests",
+]
+pythonpath = [
+    "."
+]
